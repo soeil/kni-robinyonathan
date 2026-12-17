@@ -19,6 +19,14 @@
                 >
                     Partial Refund
                 </button>
+                <button
+                    v-if="order.status === 'partially_shipped'"
+                    type="button"
+                    class="rounded border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                    @click="openCancelModal"
+                >
+                    Batalkan Sisa Item
+                </button>
             </div>
         </div>
 
@@ -102,6 +110,31 @@
                 </button>
             </template>
         </AppModal>
+
+        <AppModal :open="cancelModalOpen" title="Batalkan Sisa Item" @close="cancelModalOpen = false">
+            <p class="text-sm text-slate-600">
+                Batalkan semua item yang belum dikirim? Stok reserved akan dikembalikan ke gudang asal
+                dan sisa credit limit pelanggan dipulihkan.
+            </p>
+
+            <template #footer>
+                <button
+                    type="button"
+                    class="rounded border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50"
+                    @click="cancelModalOpen = false"
+                >
+                    Batal
+                </button>
+                <button
+                    type="button"
+                    :disabled="loading"
+                    class="rounded bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+                    @click="submitCancelRemaining"
+                >
+                    {{ loading ? 'Memproses...' : 'Konfirmasi Pembatalan' }}
+                </button>
+            </template>
+        </AppModal>
     </div>
 </template>
 
@@ -119,6 +152,8 @@ const { loading, error, request } = useApi();
 const order = ref(null);
 const refundModalOpen = ref(false);
 const refundForm = ref([]);
+const cancelModalOpen = ref(false);
+const cancelIdempotencyKey = ref('');
 
 const itemColumns = [
     { key: 'product', label: 'Produk' },
@@ -168,6 +203,21 @@ async function submitRefund() {
     });
 
     refundModalOpen.value = false;
+    await fetchOrder();
+}
+
+function openCancelModal() {
+    cancelIdempotencyKey.value = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
+    cancelModalOpen.value = true;
+}
+
+async function submitCancelRemaining() {
+    await request(`/orders/${order.value.id}/cancel-remaining`, {
+        method: 'POST',
+        body: JSON.stringify({ idempotency_key: cancelIdempotencyKey.value }),
+    });
+
+    cancelModalOpen.value = false;
     await fetchOrder();
 }
 
